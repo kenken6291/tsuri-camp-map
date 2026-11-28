@@ -30,6 +30,7 @@
         <div class="auth-links">
           <button type="button" class="link" data-go="register">はじめての方（新規登録）</button>
           <button type="button" class="link" data-go="forgot">パスワードを忘れたとき</button>
+          <a class="btn small ghost" href="#/public" style="margin-top:6px">🌏 ログインせずに公開投稿を見る</a>
         </div>
       </form>
 
@@ -78,6 +79,17 @@
     </div>
   </section>
 
+  <!-- ===== 公開閲覧（ログイン不要） ===== -->
+  <div id="public-screen" hidden>
+    <header class="public-top">
+      <a href="#/public" style="font-weight:800;text-decoration:none">🎣 潮よみ釣りキャンプ帳</a>
+      <button class="btn small" id="pub-login">ログイン・登録</button>
+    </header>
+    <main id="public-body"></main>
+    <footer class="footer" style="padding-bottom:30px"><span>潮よみ釣りキャンプ帳</span> <span class="app-version"></span>
+      <span class="footer-note">掲載情報やAIのコメントは参考情報です。安全第一で楽しみましょう。</span></footer>
+  </div>
+
   <!-- ===== アプリ本体 ===== -->
   <div id="app-screen" hidden>
     <header class="topbar">
@@ -91,6 +103,7 @@
       <a href="#/catches">🐟 釣果記録</a>
       <a href="#/tackle">🪝 仕掛け知識</a>
       <a href="#/recipes">🍳 キャンプ飯レシピ</a>
+      <a href="#/import">📥 情報登録（写真・Web記事から）</a>
       <a href="#/exchange">🤝 交換・交流</a>
       <a href="#/analysis">📊 傾向分析</a>
       <a href="#/manage">🔒 公開管理・グループ</a>
@@ -141,6 +154,8 @@
   <script src="js/analysis.js"></script>
   <script src="js/manage.js"></script>
   <script src="js/help.js"></script>
+  <script src="js/import.js"></script>
+  <script src="js/public.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -29,8 +29,18 @@
   };
   App.today = () => App.localDateTime().slice(0, 10);
   App.TYPE_LABEL = { point: 'ポイント', catch: '釣果', tackle: '仕掛け', recipe: 'レシピ' };
-  App.VIS_LABEL = { private: '非公開', limited: '限定', public: '全体公開' };
-  App.visBadge = (v) => '<span class="badge ' + (v || 'private') + '">' + (v === 'public' ? '🌏 ' : v === 'limited' ? '👥 ' : '🔒 ') + App.VIS_LABEL[v || 'private'] + '</span>';
+  // 公開範囲：非公開／指定した会員のみ／登録者全員／非登録者含む
+  App.VIS = ['private', 'limited', 'members', 'anyone'];
+  App.VIS_LABEL = { private: '非公開', limited: '指定した会員のみ', members: '登録者全員', anyone: '非登録者含む' };
+  App.VIS_ICON = { private: '🔒', limited: '👥', members: '🎣', anyone: '🌏' };
+  App.VIS_DESC = {
+    private: '自分だけが見られます',
+    limited: '選んだ会員・グループだけが見られます',
+    members: 'ログインした会員なら誰でも見られます',
+    anyone: 'ログインしていない人も、リンクや公開一覧から見られます'
+  };
+  App.normVis = (v) => v === 'public' ? 'members' : (App.VIS.indexOf(v) >= 0 ? v : 'private');
+  App.visBadge = (v) => { v = App.normVis(v); return '<span class="badge ' + v + '">' + App.VIS_ICON[v] + ' ' + App.VIS_LABEL[v] + '</span>'; };
 
   /* ---------- 設定（localStorage） ---------- */
   const defaults = { aiMode: C.GEMINI.DEFAULT_MODE, thinking: C.GEMINI.DEFAULT_THINKING, voice: 'Kore', ttsStyle: 'normal', bigText: false };

@@ -38,11 +38,11 @@ tsuri-camp-map/
 |---|---|---|
 | **Users**（会員） | userId, nickname, email, salt, hash, mustChange, failCount, lockedUntil, tutorialDone, createdAt, lastLogin, status | hash はソルト付きSHA-256（反復500回）。mustChange=TRUE で初回パスワード変更を強制。failCount 5回で lockedUntil に15分後を記録。status=disabled で利用停止 |
 | **Sessions** | token, userId, expiresAt, createdAt | ログイン有効期間14日 |
-| **Points**（ポイント） | id, ownerId, name, type, lat, lng, precision, memo, videoFileId, videoUrl, createdAt, updatedAt | type＝海/川/湖/磯/堤防/キャンプ場。precision＝exact/blur1km/hidden。lat,lng は常に正確な値を保存し、他人に返すときだけGASでぼかす |
-| **Catches**（釣果） | id, ownerId, pointId, datetime, fish, size, count, weather, tide, photoFileId, tackle, bait, memo, aiFish, createdAt, updatedAt | aiFish はAI推定結果（参考） |
-| **Tackles**（仕掛け） | id, ownerId, title, targetFish, body, tips, imageFileId, aiSummary, createdAt, updatedAt | aiSummary はAIの初心者向け要約・用語解説 |
-| **Recipes**（レシピ） | id, ownerId, title, ingredients, steps, tools, fishArrange, imageFileId, createdAt, updatedAt | |
-| **Shares**（公開設定） | type, itemId, ownerId, visibility, allowUsers, allowGroups, updatedAt | visibility＝private/limited/public（既定 private）。allowUsers, allowGroups はカンマ区切りID |
+| **Points**（ポイント） | id, ownerId, name, type, lat, lng, precision, memo, videoFileId, videoUrl, createdAt, updatedAt, source | type＝海/川/湖/磯/堤防/キャンプ場。precision＝exact/blur1km/hidden。lat,lng は常に正確な値を保存し、他人に返すときだけGASでぼかす |
+| **Catches**（釣果） | id, ownerId, pointId, datetime, fish, size, count, weather, tide, photoFileId, tackle, bait, memo, aiFish, createdAt, updatedAt, source | aiFish はAI推定結果（参考） |
+| **Tackles**（仕掛け） | id, ownerId, title, targetFish, body, tips, imageFileId, aiSummary, createdAt, updatedAt, source | aiSummary はAIの初心者向け要約・用語解説 |
+| **Recipes**（レシピ） | id, ownerId, title, ingredients, steps, tools, fishArrange, imageFileId, createdAt, updatedAt, source | source＝出典・参考（記事URLなど）。v1.1.0で追加（見出しは自動で追加されます） |
+| **Shares**（公開設定） | type, itemId, ownerId, visibility, allowUsers, allowGroups, updatedAt | visibility＝private（非公開）/limited（指定した会員のみ）/members（登録者全員）/anyone（非登録者含む）。既定 private。v1.0の public は members として扱います。allowUsers, allowGroups はカンマ区切りID |
 | **Groups** | id, ownerId, name, memberIds, createdAt, updatedAt | 家族・友人などのグループ |
 | **Comments** | id, targetType, targetId, userId, body, createdAt | targetType＝point/catch/tackle/recipe/request |
 | **Likes** | id, targetType, targetId, userId, createdAt | |
@@ -182,6 +182,13 @@ GEMINI: {
 - メール送信は MailApp を使用（無料アカウントは1日100通程度まで）。
 - ログが増えたら Logs シートの古い行を削除してください。
 
+## 9-2. v1.1.0 の追加機能メモ
+- **公開範囲**：非公開／指定した会員のみ／登録者全員／非登録者含む の4段階。「非登録者含む」はログイン不要の `publicList` `publicGetItem` `publicGetFile` で閲覧できます（それ以外の投稿は返しません）。
+- **一括変更**：公開管理でチェック → 全選択／選択解除 → 公開範囲を選んで一括変更（`setShareBulk`、自分の投稿のみ・最大500件）。
+- **情報登録**：写真・Web記事URL・テキストから Gemini が読み取り＆内容チェック（`importFetch` でページ本文を取得 → `ai` の task=`import`）。記事は要約して登録し、出典を source 列に保存します。
+- **更新手順**：Code.gs を全文差し替え → デプロイを管理 → 新バージョンでデプロイ（URLは変わりません）。シートの列は自動で追加されます。
+
 ## 10. 更新履歴
 - v1.0.0（2026-11-28）初版
 - v1.0.1（2026-11-28）画面をすばやく切り替えたときに「Cannot read properties of null」が表示される不具合を修正
+- v1.1.0（2026-11-29）公開範囲に「登録者全員」「非登録者含む」を追加、公開管理の一括変更（全選択・選択解除）、写真・Web記事からのAI読み取り＆内容チェック登録を追加

@@ -8,6 +8,7 @@
   const ICON = { '海': '🌊', '川': '🏞', '湖': '💧', '磯': '🪨', '堤防': '⚓', 'キャンプ場': '⛺' };
   const PREC_LABEL = { exact: '正確な位置', blur1km: '約1kmぼかし', hidden: '非表示' };
   let map = null, layer = null, addMode = false, points = [];
+  let pendingImport = null; // 情報登録から来たポイント候補
 
   function pinIcon(p) {
     return L.divIcon({ className: '', html: `<div class="pin" title="${esc(p.name)}">${ICON[p.type] || '📍'}</div>`, iconSize: [30, 30], iconAnchor: [15, 28] });
@@ -81,8 +82,17 @@
     map.on('click', (e) => {
       if (!addMode) return;
       setAdd(false);
-      openPointForm({ lat: e.latlng.lat, lng: e.latlng.lng }, refresh);
+      if (pendingImport) {
+        const pi = pendingImport; pendingImport = null;
+        openPointForm(Object.assign({}, pi.item, { lat: e.latlng.lat, lng: e.latlng.lng }), refresh, pi.opts);
+      } else openPointForm({ lat: e.latlng.lat, lng: e.latlng.lng }, refresh);
     });
+    $('#btn-add-cancel').addEventListener('click', () => { pendingImport = null; });
+    if (pendingImport) {
+      setAdd(true);
+      $('#map-hint').firstChild.textContent = '「' + (pendingImport.item.name || 'ポイント') + '」の場所をタップして確定してください' + (pendingImport.center ? '（AIの推定位置を表示中・要確認）' : '') + ' ';
+      if (pendingImport.center) { map.setView(pendingImport.center, 13); map._fitted = true; L.circle(pendingImport.center, { radius: 1500, color: '#2f6b3a', fillOpacity: .08 }).addTo(map); }
+    }
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-open]');
       if (b) openPointDetail(b.dataset.open, refresh);
@@ -96,15 +106,18 @@
   });
 
   /* ---------- 登録・編集フォーム ---------- */
-  async function openPointForm(p, done) {
+  async function openPointForm(p, done, opts) {
+    opts = opts || {};
     const isNew = !p.id;
     App.modal(`
       <h2>${isNew ? '📍 ポイントを登録' : '✏️ ポイントを編集'}</h2>
+      ${opts.banner || ''}
       <form id="point-form">
         <p class="hint">位置：${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)}</p>
         <label>ポイント名<input name="name" required maxlength="60" value="${esc(p.name || '')}" placeholder="例：○○港の赤灯台"></label>
         <label>種別<select name="type">${Object.keys(ICON).map(t => `<option ${p.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label>メモ（地形・足場・駐車場・トイレなど）<textarea name="memo" data-voice maxlength="3000">${esc(p.memo || '')}</textarea></label>
+        <label>出典・参考（任意）<input name="source" maxlength="500" value="${esc(p.source || '')}" placeholder="記事のURLやサイト名など"></label>
         <fieldset><legend>位置の公開範囲（他の人に見せる精度）</legend>
           ${['exact', 'blur1km', 'hidden'].map(v => `<label style="font-weight:400"><input type="radio" name="precision" value="${v}" ${(p.precision || 'blur1km') === v ? 'checked' : ''}> ${PREC_LABEL[v]}${v === 'blur1km' ? '（おすすめ・秘密のポイントを守る）' : ''}</label>`).join('')}
           <p class="hint">自分には常に正確な位置で表示されます。</p>
@@ -117,8 +130,10 @@
       $('#point-form', root).addEventListener('submit', async (e) => {
         e.preventDefault();
         App.Voice.stop();
+        const cb = $('.import-confirm', root);
+        if (cb && !cb.checked) return App.toast('AIのチェック結果を確認して、チェックを付けてください', true);
         const fd = new FormData(e.target);
-        const item = { id: p.id, lat: p.lat, lng: p.lng, name: fd.get('name'), type: fd.get('type'), memo: fd.get('memo'), precision: fd.get('precision') };
+        const item = { id: p.id, lat: p.lat, lng: p.lng, name: fd.get('name'), type: fd.get('type'), memo: fd.get('memo'), precision: fd.get('precision'), source: fd.get('source') || '' };
         try {
           const r = await App.api('saveItem', { type: 'point', item: item, share: vis.get() }, { loadingText: '保存中…' });
           App.toast('保存しました');
@@ -141,6 +156,7 @@
       <p class="meta">${esc(p.type)}・登録：${esc(p.ownerNickname)}・${App.fmtDate(p.updatedAt)} ${App.visBadge(p.visibility)}</p>
       ${p.isMine ? `<p class="hint">位置の公開：${PREC_LABEL[p.precision] || ''}</p>` : (p.locationBlurred ? '<p class="notice">位置は約1kmぼかして表示しています。</p>' : '')}
       ${p.memo ? `<div class="card">${App.nl2br(p.memo)}</div>` : ''}
+      ${p.source ? `<p class="source-note">📰 出典・参考：${/^https?:\/\//.test(p.source) ? `<a href="${esc(p.source)}" target="_blank" rel="noopener">${esc(p.source)}</a>` : esc(p.source)}</p>` : ''}
       <div class="tts-bar" id="pd-tts"></div>
       <section class="card" id="pd-video"></section>
       <section class="card" id="pd-tide"></section>
@@ -216,5 +232,12 @@
     });
   }
 
-  App.MapView = { openPointDetail: openPointDetail, openPointForm: openPointForm, ICON: ICON, loadPoints: loadPoints };
+  /** 情報登録から：地図で場所をタップしてポイントを確定する */
+  function startImport(item, opts, center) {
+    pendingImport = { item: item, opts: opts, center: center };
+    App.closeModal();
+    App.go('#/map');
+  }
+
+  App.MapView = { openPointDetail: openPointDetail, openPointForm: openPointForm, ICON: ICON, loadPoints: loadPoints, startImport: startImport };
 })();

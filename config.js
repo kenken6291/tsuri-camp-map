@@ -4,7 +4,7 @@
  */
 window.CONFIG = {
   APP_NAME: '潮よみ釣りキャンプ帳',
-  APP_VERSION: 'v1.0.1',
+  APP_VERSION: 'v1.1.0',
 
   // GAS ウェブアプリのデプロイURL（/exec で終わるURL）に差し替えてください
   GAS_URL: 'https://script.google.com/macros/s/AKfycbzvJv4AowERv6KBdnocCCAFUbB4jddE5x9LGAKkaWYrUPsZtr6J2kf4rK4aYBCsz7l_ig/exec',

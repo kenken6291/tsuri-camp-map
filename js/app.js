@@ -63,25 +63,30 @@
     $('.modal-close').addEventListener('click', App.closeModal);
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') App.closeModal(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) App.closeModal(); });
-    window.addEventListener('hashchange', () => { App.closeModal(); App.render(); });
+    window.addEventListener('hashchange', () => {
+      App.closeModal();
+      if (App.user) App.render();
+      else if (!App.Public.route()) App.showAuth('login');
+    });
+    $('#pub-login').addEventListener('click', () => App.showAuth('login'));
 
     if (/XXXXXXXX/.test(C.GAS_URL)) {
       App.showAuth('login');
       App.toast('config.js の GAS_URL を設定してください', true);
       return;
     }
-    // 共有リンクで開かれたときは、ログイン後にその投稿へ移動
-    if (/^#\/view\//.test(location.hash) && !App.token) sessionStorage.setItem('tcm_pending', location.hash);
-
-    if (!App.token) return App.showAuth('login');
+    // 未ログイン：共有リンク（非登録者含む）や公開一覧はそのまま表示
+    if (!App.token) {
+      if (App.Public.route()) return;
+      return App.showAuth('login');
+    }
     try {
       const r = await App.api('me', {}, { loadingText: '起動中…' });
       App.user = r.user;
       if (r.user.mustChange) App.showAuth('change'); else App.showApp();
     } catch (e) {
-      if (/^#\/view\//.test(location.hash)) sessionStorage.setItem('tcm_pending', location.hash);
       App.clearSession();
-      App.showAuth('login');
+      if (!App.Public.route()) App.showAuth('login');
     }
   }
   document.addEventListener('DOMContentLoaded', boot);

@@ -16,10 +16,11 @@
 パスワードは会員ご自身で管理してください。ログインに5回続けて失敗すると、一定時間ログインできなくなります。
 
 第4条（投稿と公開範囲）
-1. ポイント・釣果・仕掛け・レシピは、初期設定では「非公開」です。公開範囲（非公開／指定した会員のみ／全体公開）は会員ご自身で設定してください。
+1. ポイント・釣果・仕掛け・レシピは、初期設定では「非公開」です。公開範囲（非公開／指定した会員のみ／登録者全員／非登録者含む）は会員ご自身で設定してください。「非登録者含む」を選んだ投稿は、会員でない人もリンクや公開一覧から閲覧できます。
 2. ポイントの位置は「正確な位置／約1kmぼかし／非表示」から選べます。秘密のポイントや私有地・立入禁止区域を特定できる情報の公開にはご注意ください。
 3. 投稿内容の著作権は投稿者に帰属します。運営者は本サービスの提供・改善に必要な範囲で投稿を利用できるものとします。
-4. 共有リンクを他の人に送っても、限定公開の投稿は、ログインして閲覧権限がある会員しか見られません。
+4. 共有リンクを他の人に送っても、「指定した会員のみ」「登録者全員」の投稿は、ログインして閲覧権限がある会員しか見られません。
+5. 写真やWebの記事から登録する場合、記事の文章や写真をそのまま転載せず、要約と出典の記載にとどめてください。AIによる内容チェックは参考であり、適法性や正確性を保証するものではありません。
 
 第5条（禁止事項）
 次の行為を禁止します。
@@ -67,6 +68,7 @@
 ・AI機能を使うと、該当する文章や画像が Google の Gemini API に送信されます。
 ・潮汐データは気象庁のWebサイトから取得します。
 ・地図は OpenStreetMap のタイルを表示します。
+・Web記事から登録する場合、指定したURLのページを本サービスのサーバー（Google Apps Script）が読み込み、本文を Gemini API に送信します。
 ・音声入力はブラウザの音声認識機能を使います（ブラウザによっては音声が提供元のサーバーで処理されます）。
 
 4. 第三者提供
@@ -130,6 +132,7 @@
   App.showAuth = (panel) => {
     if (!$('#modal').hidden) App.closeModal();
     $('#app-screen').hidden = true;
+    $('#public-screen').hidden = true;
     $('#auth-screen').hidden = false;
     $$('.auth-panel').forEach(p => { p.hidden = p.dataset.panel !== panel; });
     const isForced = App.user && App.user.mustChange;
@@ -141,11 +144,13 @@
 
   App.showApp = () => {
     $('#auth-screen').hidden = true;
+    $('#public-screen').hidden = true;
     $('#app-screen').hidden = false;
     $('#me-name').textContent = App.user.nickname;
     // 共有リンクから来た場合は、その投稿へ
     const pending = sessionStorage.getItem('tcm_pending');
-    if (pending) { sessionStorage.removeItem('tcm_pending'); location.hash = pending; }
+    if (pending) { sessionStorage.removeItem('tcm_pending'); history.replaceState(null, '', pending); }
+    else if (/^#\/public/.test(location.hash)) history.replaceState(null, '', '#/map');
     App.render();
     if (!App.user.tutorialDone && App.Help) setTimeout(() => App.Help.tutorial(), 400);
   };

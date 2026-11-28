@@ -183,7 +183,7 @@
     async render(container, init) {
       init = init || {};
       const state = {
-        visibility: init.visibility || 'private',
+        visibility: App.normVis(init.visibility),
         users: (init.allowUsers || []).slice(),
         groups: (init.allowGroups || []).slice()
       };
@@ -194,8 +194,9 @@
       container.innerHTML = `
         <fieldset><legend>公開範囲</legend>
           <div class="vis-options">
-            ${['private', 'limited', 'public'].map(v => `<label><input type="radio" name="${uid}" value="${v}"> ${v === 'private' ? '🔒 非公開' : v === 'limited' ? '👥 指定した会員のみ' : '🌏 全体公開'}</label>`).join('')}
+            ${App.VIS.map(v => `<label><input type="radio" name="${uid}" value="${v}"> ${App.VIS_ICON[v]} ${App.VIS_LABEL[v]}</label>`).join('')}
           </div>
+          <p class="hint vis-desc"></p>
           <div class="vis-limited" hidden>
             <p class="hint">グループ（家族・友人など）や会員を選んでください。複数指定できます。</p>
             <div class="vis-groups">${groups.length ? groups.map(g => `<label style="font-weight:400"><input type="checkbox" value="${esc(g.id)}"> ${esc(g.name)}（${g.memberIds.length}人）</label>`).join('') : '<p class="hint">グループはまだありません。「公開管理」で作れます。</p>'}</div>
@@ -208,6 +209,7 @@
       const paint = () => {
         $$('.vis-options label', container).forEach(l => l.classList.toggle('checked', l.querySelector('input').checked));
         lim.hidden = state.visibility !== 'limited';
+        $('.vis-desc', container).textContent = App.VIS_DESC[state.visibility] + (state.visibility === 'anyone' ? '（検索サイトに載ることはありませんが、リンクを知っている人は誰でも見られます）' : '');
         $('.vis-users', container).innerHTML = state.users.map(id => `<span class="chip">${esc(App.userCache[id] || id)}<button type="button" data-rm="${esc(id)}" aria-label="外す">✕</button></span>`).join('');
       };
       $$('input[type=radio]', container).forEach(r => {
@@ -256,7 +258,13 @@
    * ================================================================ */
   App.Share = {
     html(type, id, title, visibility) {
-      const note = visibility === 'public' ? '' : `<p class="hint">🔒 ${visibility === 'limited' ? '限定公開' : '非公開'}の投稿です。リンクを開いても、ログインして権限がある人だけが見られます。</p>`;
+      visibility = App.normVis(visibility);
+      const note = {
+        anyone: '<p class="hint">🌏 非登録者含むの投稿です。リンクを受け取った人は、ログインしなくても見られます。</p>',
+        members: '<p class="hint">🎣 登録者全員の投稿です。リンクを開いた人は、ログインすると見られます。</p>',
+        limited: '<p class="hint">👥 指定した会員のみの投稿です。リンクを開いても、ログインして権限がある人だけが見られます。</p>',
+        private: '<p class="hint">🔒 非公開の投稿です。リンクを送っても、あなた以外は見られません。</p>'
+      }[visibility];
       return `<div class="share-box" data-type="${esc(type)}" data-id="${esc(id)}" data-title="${esc(title)}">
         <div class="actions">
           <button type="button" class="btn small" data-share="line" style="border-color:#06C755;color:#06C755">LINEで送る</button>

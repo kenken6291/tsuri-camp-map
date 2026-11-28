@@ -15,7 +15,7 @@
 
 const APP = {
   NAME: '潮よみ釣りキャンプ帳',
-  VERSION: 'v1.0.1',
+  VERSION: 'v1.1.0',
   SESSION_HOURS: 24 * 14,      // ログイン有効期間
   LOCK_MAX_FAIL: 5,            // 連続失敗でロック
   LOCK_MINUTES: 15,            // ロック時間
@@ -33,10 +33,10 @@ const APP = {
 const SHEETS = {
   Users:    ['userId','nickname','email','salt','hash','mustChange','failCount','lockedUntil','tutorialDone','createdAt','lastLogin','status'],
   Sessions: ['token','userId','expiresAt','createdAt'],
-  Points:   ['id','ownerId','name','type','lat','lng','precision','memo','videoFileId','videoUrl','createdAt','updatedAt'],
-  Catches:  ['id','ownerId','pointId','datetime','fish','size','count','weather','tide','photoFileId','tackle','bait','memo','aiFish','createdAt','updatedAt'],
-  Tackles:  ['id','ownerId','title','targetFish','body','tips','imageFileId','aiSummary','createdAt','updatedAt'],
-  Recipes:  ['id','ownerId','title','ingredients','steps','tools','fishArrange','imageFileId','createdAt','updatedAt'],
+  Points:   ['id','ownerId','name','type','lat','lng','precision','memo','videoFileId','videoUrl','createdAt','updatedAt','source'],
+  Catches:  ['id','ownerId','pointId','datetime','fish','size','count','weather','tide','photoFileId','tackle','bait','memo','aiFish','createdAt','updatedAt','source'],
+  Tackles:  ['id','ownerId','title','targetFish','body','tips','imageFileId','aiSummary','createdAt','updatedAt','source'],
+  Recipes:  ['id','ownerId','title','ingredients','steps','tools','fishArrange','imageFileId','createdAt','updatedAt','source'],
   Shares:   ['type','itemId','ownerId','visibility','allowUsers','allowGroups','updatedAt'],
   Groups:   ['id','ownerId','name','memberIds','createdAt','updatedAt'],
   Comments: ['id','targetType','targetId','userId','body','createdAt'],
@@ -49,13 +49,15 @@ const SHEETS = {
 
 /* コンテンツ種別 → シートとフィールド */
 const TYPES = {
-  point:  { sheet: 'Points',  fields: ['name','type','lat','lng','precision','memo','videoFileId','videoUrl'], files: { videoBase64: 'videoFileId' }, label: 'ポイント' },
-  catch:  { sheet: 'Catches', fields: ['pointId','datetime','fish','size','count','weather','tide','photoFileId','tackle','bait','memo','aiFish'], files: { photoBase64: 'photoFileId' }, label: '釣果' },
-  tackle: { sheet: 'Tackles', fields: ['title','targetFish','body','tips','imageFileId','aiSummary'], files: { imageBase64: 'imageFileId' }, label: '仕掛け' },
-  recipe: { sheet: 'Recipes', fields: ['title','ingredients','steps','tools','fishArrange','imageFileId'], files: { imageBase64: 'imageFileId' }, label: 'レシピ' }
+  point:  { sheet: 'Points',  fields: ['name','type','lat','lng','precision','memo','videoFileId','videoUrl','source'], files: { videoBase64: 'videoFileId' }, label: 'ポイント' },
+  catch:  { sheet: 'Catches', fields: ['pointId','datetime','fish','size','count','weather','tide','photoFileId','tackle','bait','memo','aiFish','source'], files: { photoBase64: 'photoFileId' }, label: '釣果' },
+  tackle: { sheet: 'Tackles', fields: ['title','targetFish','body','tips','imageFileId','aiSummary','source'], files: { imageBase64: 'imageFileId' }, label: '仕掛け' },
+  recipe: { sheet: 'Recipes', fields: ['title','ingredients','steps','tools','fishArrange','imageFileId','source'], files: { imageBase64: 'imageFileId' }, label: 'レシピ' }
 };
 const POINT_TYPES = ['海','川','湖','磯','堤防','キャンプ場'];
-const VIS = ['private','limited','public'];
+// 公開範囲：非公開／指定した会員のみ／登録者全員／非登録者含む（ログイン不要）
+const VIS = ['private','limited','members','anyone'];
+function normVis_(v) { return v === 'public' ? 'members' : (VIS.indexOf(v) >= 0 ? v : 'private'); } // 旧 public は登録者全員
 
 /* ================================================================
  * エントリポイント
@@ -96,7 +98,11 @@ const PUBLIC_ACTIONS = {
   ping: () => ({ app: APP.NAME, version: APP.VERSION }),
   register: register_,
   login: login_,
-  forgotPassword: forgotPassword_
+  forgotPassword: forgotPassword_,
+  // ログイン不要（「非登録者含む」の投稿だけ）
+  publicList: (d) => publicList_(d),
+  publicGetItem: (d) => publicGetItem_(d),
+  publicGetFile: (d) => publicGetFile_(d)
 };
 
 const AUTH_ACTIONS = {
@@ -112,7 +118,9 @@ const AUTH_ACTIONS = {
   getFile: getFile_,
 
   setShare: setShare_,
+  setShareBulk: setShareBulk_,
   listMyShares: listMyShares_,
+  importFetch: importFetch_,
   listGroups: listGroups_,
   saveGroup: saveGroup_,
   deleteGroup: deleteGroup_,
@@ -163,6 +171,9 @@ function sheet_(name) {
     sh.setFrozenRows(1);
     if (name === 'TideStations') seedStations_(sh);
   }
+  // 列が増えたときは見出しを自動で追加
+  const head = SHEETS[name];
+  if (sh.getLastColumn() < head.length) sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
   _sheetCache[name] = sh;
   return sh;
 }
@@ -377,9 +388,11 @@ function groupMap_() {
 /** 閲覧可否（必ずサーバー側で判定） */
 function canView_(userId, item, share, groups) {
   if (!item) return false;
-  if (item.ownerId === userId) return true;
-  const vis = share ? share.visibility : 'private';
-  if (vis === 'public') return true;
+  if (userId && item.ownerId === userId) return true;
+  const vis = normVis_(share ? share.visibility : 'private');
+  if (vis === 'anyone') return true;            // 非登録者含む
+  if (!userId) return false;                    // 以降はログイン必須
+  if (vis === 'members') return true;           // 登録者全員
   if (vis !== 'limited') return false;
   if (splitIds_(share.allowUsers).indexOf(userId) >= 0) return true;
   const gids = splitIds_(share.allowGroups);
@@ -390,7 +403,7 @@ function canView_(userId, item, share, groups) {
   return false;
 }
 function cleanShare_(d) {
-  const visibility = VIS.indexOf(d.visibility) >= 0 ? d.visibility : 'private';
+  const visibility = normVis_(d.visibility);
   const users = (Array.isArray(d.allowUsers) ? d.allowUsers : splitIds_(d.allowUsers)).map(String).slice(0, 200);
   const groups = (Array.isArray(d.allowGroups) ? d.allowGroups : splitIds_(d.allowGroups)).map(String).slice(0, 50);
   return { visibility: visibility, allowUsers: users.join(','), allowGroups: groups.join(',') };
@@ -445,7 +458,7 @@ function decorate_(type, list, user, shares, nicks) {
     o.ownerNickname = nicks[it.ownerId] || '（退会）';
     o.isMine = it.ownerId === user.userId;
     const sh = shares[type + ':' + it.id];
-    o.visibility = sh ? sh.visibility : 'private';
+    o.visibility = normVis_(sh ? sh.visibility : 'private');
     if (o.isMine) { o.allowUsers = sh ? splitIds_(sh.allowUsers) : []; o.allowGroups = sh ? splitIds_(sh.allowGroups) : []; }
     o.likeCount = lc[it.id] || 0;
     o.commentCount = cc[it.id] || 0;
@@ -596,7 +609,8 @@ function driveIdFromUrl_(u) {
   return '';
 }
 /** ファイル取得：参照している投稿の閲覧権限を確認してから返す */
-function getFile_(user, d) {
+function getFile_(user, d) { return serveFile_(user ? user.userId : '', d); }
+function serveFile_(userId, d) {
   const fid = str_(d.fileId);
   if (!fid) throw new Error('ファイルIDがありません');
   const shares = shareMap_(), groups = groupMap_();
@@ -605,7 +619,7 @@ function getFile_(user, d) {
     const t = TYPES[type];
     const cols = Object.keys(t.files).map(k => t.files[k]);
     const hit = rows_(t.sheet).find(r => cols.some(c => r[c] === fid));
-    if (hit && canView_(user.userId, hit, shares[type + ':' + hit.id], groups)) { allowed = true; return true; }
+    if (hit && canView_(userId, hit, shares[type + ':' + hit.id], groups)) { allowed = true; return true; }
     return false;
   });
   if (!allowed) throw new Error('FORBIDDEN: このファイルを見る権限がありません');
@@ -637,6 +651,95 @@ function setShare_(user, d) {
   });
 }
 
+/** 公開範囲の一括変更（自分の投稿だけ） */
+function setShareBulk_(user, d) {
+  const targets = (d.items || []).slice(0, 500);
+  if (!targets.length) throw new Error('対象を選んでください');
+  const sh = cleanShare_(d);
+  const myGroups = rows_('Groups').filter(g => g.ownerId === user.userId).map(g => g.id);
+  sh.allowGroups = splitIds_(sh.allowGroups).filter(g => myGroups.indexOf(g) >= 0).join(',');
+  if (sh.visibility === 'limited' && !sh.allowUsers && !sh.allowGroups) throw new Error('公開する相手（会員かグループ）を選んでください');
+  return withLock_(() => {
+    let done = 0, skipped = 0;
+    const own = {};
+    Object.keys(TYPES).forEach(type => rows_(TYPES[type].sheet).forEach(r => { if (r.ownerId === user.userId) own[type + ':' + r.id] = true; }));
+    const shares = rows_('Shares');
+    const idx = {}; shares.forEach(s => { idx[s.type + ':' + s.itemId] = s; });
+    const appendRows = [];
+    targets.forEach(t => {
+      const key = t.type + ':' + t.id;
+      if (!TYPES[t.type] || !own[key]) { skipped++; return; }
+      const obj = Object.assign({ type: t.type, itemId: t.id, ownerId: user.userId, updatedAt: now_() }, sh);
+      if (idx[key]) update_('Shares', idx[key]._row, obj); else appendRows.push(SHEETS.Shares.map(h => obj[h] === undefined ? '' : obj[h]));
+      done++;
+    });
+    if (appendRows.length) {
+      const s2 = sheet_('Shares');
+      s2.getRange(s2.getLastRow() + 1, 1, appendRows.length, SHEETS.Shares.length).setValues(appendRows);
+    }
+    log_(user.userId, 'shareBulk', done + '件 → ' + sh.visibility);
+    return { updated: done, skipped: skipped, visibility: sh.visibility };
+  });
+}
+
+/* ---------- ログイン不要の閲覧（非登録者含む） ---------- */
+const GUEST = { userId: '' };
+function publicList_(d) {
+  const type = d.type;
+  const t = typeDef_(type);
+  const shares = shareMap_();
+  const list = rows_(t.sheet).filter(it => normVis_((shares[type + ':' + it.id] || {}).visibility) === 'anyone')
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 200);
+  return { items: decorate_(type, list, GUEST, shares, nickMap_()).map(guestClean_) };
+}
+function publicGetItem_(d) {
+  const t = typeDef_(d.type);
+  const it = rows_(t.sheet).find(x => x.id === d.id);
+  if (!it) throw new Error('NOT_FOUND: 投稿が見つかりません');
+  const shares = shareMap_();
+  if (normVis_((shares[d.type + ':' + it.id] || {}).visibility) !== 'anyone') {
+    throw new Error('FORBIDDEN: この投稿は会員限定です。ログインしてご覧ください');
+  }
+  const nicks = nickMap_();
+  const comments = rows_('Comments').filter(c => c.targetType === d.type && c.targetId === d.id)
+    .map(c => ({ nickname: nicks[c.userId] || '（退会）', body: c.body, createdAt: c.createdAt }));
+  return { item: guestClean_(decorate_(d.type, [it], GUEST, shares, nicks)[0]), comments: comments };
+}
+function publicGetFile_(d) { return serveFile_('', d); }
+function guestClean_(o) { delete o.ownerId; delete o.allowUsers; delete o.allowGroups; o.isMine = false; return o; }
+
+/* ---------- 情報登録：Webページの本文取得 ---------- */
+function importFetch_(user, d) {
+  const url = str_(d.url, 1000).trim();
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error('URLは http:// か https:// で始まるものを入れてください');
+  if (/^https?:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.)/i.test(url)) throw new Error('このURLは読み込めません');
+  let res;
+  try {
+    res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (tsuri-camp-map)' } });
+  } catch (e) { throw new Error('ページを読み込めませんでした。本文をコピーして「テキスト」から登録してください'); }
+  if (res.getResponseCode() >= 400) throw new Error('ページを読み込めませんでした（' + res.getResponseCode() + '）。本文をコピーして「テキスト」から登録してください');
+  const html = res.getContentText().slice(0, 600000);
+  const meta = (name) => { const m = html.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + name + '["\'][^>]*content=["\']([^"\']*)', 'i')); return m ? decodeHtml_(m[1]) : ''; };
+  const titleM = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const text = decodeHtml_(html
+    .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/p>|<\/h\d>|<\/li>/gi, '\n')
+    .replace(/<[^>]+>/g, ' '))
+    .replace(/[ \t\u3000]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  log_(user.userId, 'importFetch', url);
+  return {
+    url: url,
+    title: meta('og:title') || (titleM ? decodeHtml_(titleM[1]).trim() : ''),
+    site: meta('og:site_name'),
+    published: meta('article:published_time'),
+    text: text.slice(0, 15000)
+  };
+}
+function decodeHtml_(s) {
+  return String(s).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(Number(n)));
+}
+
 function listMyShares_(user) {
   const shares = shareMap_();
   const out = [];
@@ -648,7 +751,7 @@ function listMyShares_(user) {
         type: type, typeLabel: t.label, id: r.id,
         title: r.name || r.title || r.fish || '(無題)',
         sub: type === 'catch' ? str_(r.datetime).slice(0, 16).replace('T', ' ') : (r.type || r.targetFish || ''),
-        visibility: sh ? sh.visibility : 'private',
+        visibility: normVis_(sh ? sh.visibility : 'private'),
         allowUsers: sh ? splitIds_(sh.allowUsers) : [],
         allowGroups: sh ? splitIds_(sh.allowGroups) : [],
         updatedAt: r.updatedAt
@@ -1199,6 +1302,27 @@ function ai_(user, d) {
     case 'trend':
       parts = [{ text: '次は利用者自身の釣果集計です。傾向と、次の釣行に役立つヒントを4〜6点の箇条書きで。数字の読み違いがないように。\n' + JSON.stringify(p.stats || {}).slice(0, 6000) }];
       break;
+    case 'import': {
+      const want = ['auto','catch','tackle','recipe','point'].indexOf(p.target) >= 0 ? p.target : 'auto';
+      const instr = '次の素材（写真またはWeb記事）から、釣り・アウトドアアプリに登録する情報を作ってください。' +
+        '登録先：' + (want === 'auto' ? '内容に一番合うものを catch(釣果)/tackle(仕掛け)/recipe(キャンプ飯レシピ)/point(釣り場・キャンプ場) から選ぶ' : want) + '。\n' +
+        '【大切】記事の文章をそのまま写さず、必ず自分の言葉で短く要約すること。人名・電話番号など個人情報は含めない。分からない項目は空文字。\n' +
+        'あわせて内容チェックを行う：安全上の問題（立入禁止区域・危険行為の推奨）、漁業権・遊漁規則・禁漁期間・採捕制限への抵触の恐れ、食中毒や寄生虫のリスク、個人情報、誇大・不確かな情報、無断転載にあたる恐れ。\n' +
+        'JSONのみで返答：{"type":"catch|tackle|recipe|point","fields":{' +
+        '"fish":"","size":"","count":"","weather":"","tide":"大潮|中潮|小潮|長潮|若潮|不明|空","datetime":"YYYY-MM-DDTHH:mm または空","tackle":"","bait":"","memo":"",' +
+        '"title":"","targetFish":"","body":"","tips":"","ingredients":"","steps":"","tools":"","fishArrange":"",' +
+        '"name":"","pointType":"海|川|湖|磯|堤防|キャンプ場","placeName":"地名（市町村まで）","lat":数値またはnull,"lng":数値またはnull},' +
+        '"check":{"level":"ok|caution|ng","summary":"チェック結果を1〜2文","issues":["気になる点"]},"confidence":"高|中|低"}' +
+        '\n type に関係ない項目は空にする。lat/lng は有名な場所で分かる場合だけ概算、不明なら null。';
+      parts = [];
+      const im = String(p.image || '').match(/^data:(image\/[\w+]+);base64,(.+)$/);
+      if (im) parts.push({ inlineData: { mimeType: im[1], data: im[2] } });
+      if (p.text) parts.push({ text: '【素材テキスト】' + (p.title ? '\nタイトル：' + str_(p.title, 300) : '') + (p.url ? '\n出典URL：' + str_(p.url, 500) : '') + '\n' + str_(p.text, 12000) });
+      if (!parts.length) throw new Error('写真かテキストを指定してください');
+      parts.push({ text: instr });
+      jsonMode = true;
+      break;
+    }
     case 'free':
       parts = [{ text: str_(p.text, 3000) }];
       break;
@@ -1209,7 +1333,7 @@ function ai_(user, d) {
   const body = {
     contents: [{ role: 'user', parts: parts }],
     systemInstruction: { parts: [{ text: AI_SYSTEM }] },
-    generationConfig: { temperature: task === 'fishPhoto' ? 0.2 : 0.7, maxOutputTokens: 4096 }
+    generationConfig: { temperature: (task === 'fishPhoto' || task === 'import') ? 0.2 : 0.7, maxOutputTokens: 4096 }
   };
   if (tc) body.generationConfig.thinkingConfig = tc;
   if (jsonMode) body.generationConfig.responseMimeType = 'application/json';

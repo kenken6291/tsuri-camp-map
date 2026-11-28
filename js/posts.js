@@ -69,6 +69,7 @@
       el.innerHTML = `
         <h2>${d.heading}</h2>
         ${d.intro ? `<p class="hint">${d.intro}</p>` : ''}
+        <a class="btn small" href="#/import">📥 写真・Web記事から登録</a>
         <div class="tabs" role="tablist">
           <button data-scope="mine" class="active">自分の投稿</button>
           <button data-scope="others">みんなの投稿</button>
@@ -110,8 +111,13 @@
   }
 
   /* ---------- 登録・編集フォーム ---------- */
-  async function openForm(type, item, done) {
+  /**
+   * @param opts.photo  事前に読み込んだ写真（dataURL）
+   * @param opts.banner フォーム上部に出すHTML（AIチェック結果など）
+   */
+  async function openForm(type, item, done, opts) {
     const d = DEF[type];
+    opts = opts || {};
     item = Object.assign({}, item || {});
     const isNew = !item.id;
     if (type === 'catch' && isNew) {
@@ -137,15 +143,24 @@
     };
     App.modal(`
       <h2>${d.icon} ${isNew ? d.addLabel : '編集'}</h2>
+      ${opts.banner || ''}
       <form id="post-form">
         ${d.fields.map(field).join('')}
+        <label>出典・参考（任意）<input name="source" maxlength="500" value="${esc(item.source || '')}" placeholder="記事のURLやサイト名など"></label>
         <div id="pf-vis"></div>
         <button class="btn primary block" type="submit">保存する</button>
       </form>`, async (root) => {
       App.Voice.attach(root);
       App.fillImages(root);
       const vis = await App.VisEditor.render($('#pf-vis', root), item);
-      let photo = null;
+      let photo = opts.photo || null;
+      if (photo) {
+        const pv = $('.f-preview', root);
+        if (pv) { pv.removeAttribute('data-file'); pv.src = photo; pv.hidden = false; }
+        const ab = $('.f-ai-fish', root);
+        if (ab) ab.hidden = false;
+      }
+      const confirmBox = $('.import-confirm', root);
       const fileInput = $('.f-photo', root);
       if (fileInput) fileInput.addEventListener('change', async () => {
         const f = fileInput.files[0];
@@ -182,8 +197,9 @@
       $('#post-form', root).addEventListener('submit', async (e) => {
         e.preventDefault();
         App.Voice.stop();
+        if (confirmBox && !confirmBox.checked) return App.toast('AIのチェック結果を確認して、チェックを付けてください', true);
         const fd = new FormData(e.target);
-        const data = { id: item.id };
+        const data = { id: item.id, source: fd.get('source') || '' };
         d.fields.forEach(f => { if (f.type !== 'image') data[f.name] = fd.get(f.name) || ''; });
         if (type === 'catch' && data.datetime) data.datetime = new Date(data.datetime).toISOString();
         if (item.aiFish) data.aiFish = item.aiFish;
@@ -217,6 +233,7 @@
       ${it[d.image] ? `<img class="card-thumb" style="max-height:420px;object-fit:contain" data-file="${esc(it[d.image])}" alt="${esc(d.titleOf(it))}">` : ''}
       <dl class="kv">${d.detail.filter(([k]) => it[k] !== '' && it[k] != null).map(([k, l]) => `<dt>${l}</dt><dd>${esc(val(k))}</dd>`).join('')}</dl>
       ${type === 'catch' && it.aiFish ? `<p class="hint">🤖 AI推定：${esc(it.aiFish)}（推定）</p>` : ''}
+      ${it.source ? `<p class="source-note">📰 出典・参考：${/^https?:\/\//.test(it.source) ? `<a href="${esc(it.source)}" target="_blank" rel="noopener">${esc(it.source)}</a>` : esc(it.source)}</p>` : ''}
       ${type === 'catch' && it.pointId ? `<button class="btn small" id="pd-point">📍 ポイントを見る</button>` : ''}
       <div class="tts-bar" id="pd-tts"></div>
       <div id="pd-ai">${it.aiSummary ? App.aiBox(it.aiSummary, 'AIの初心者向け要約・用語解説（参考情報）') : ''}</div>
