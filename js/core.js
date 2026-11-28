@@ -97,7 +97,11 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.className = 'toast'; }, isError ? 5000 : 2800);
   };
-  App.err = (e) => App.toast((e && e.message) || String(e), true);
+  App.err = (e) => {
+    // 画面を切り替えた直後に、前の画面の読み込み完了処理が消えた要素を触ったときのエラーは表示しない
+    if (e instanceof TypeError && /null|undefined/.test(e.message || '')) { console.warn('[画面切替中のため無視]', e); return; }
+    App.toast((e && e.message) || String(e), true);
+  };
   let loadingCount = 0;
   App.loading = (on, text) => {
     loadingCount = Math.max(0, loadingCount + (on ? 1 : -1));
@@ -184,8 +188,10 @@
   /* ---------- ルーター ---------- */
   App.route = (name, render) => { App.views[name] = render; };
   App.go = (hash) => { if (location.hash === hash) App.render(); else location.hash = hash; };
+  App.renderSeq = 0;
   App.render = async () => {
     if (!App.user) return;
+    const seq = ++App.renderSeq;
     const parts = (location.hash || '#/map').replace(/^#\//, '').split('/');
     const name = parts[0] || 'map';
     const view = App.views[name] || App.views.map;
@@ -196,7 +202,8 @@
     if (App.Voice) App.Voice.stopAll();
     if (App.TTS) App.TTS.stop();
     el.innerHTML = '';
-    try { await view(el, parts.slice(1)); } catch (e) { App.err(e); }
+    try { await view(el, parts.slice(1)); }
+    catch (e) { if (seq === App.renderSeq) App.err(e); else console.warn('[古い画面の処理を中断]', e); }
     window.scrollTo(0, 0);
   };
 

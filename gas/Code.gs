@@ -15,7 +15,7 @@
 
 const APP = {
   NAME: '潮よみ釣りキャンプ帳',
-  VERSION: 'v1.0.0',
+  VERSION: 'v1.0.1',
   SESSION_HOURS: 24 * 14,      // ログイン有効期間
   LOCK_MAX_FAIL: 5,            // 連続失敗でロック
   LOCK_MINUTES: 15,            // ロック時間
