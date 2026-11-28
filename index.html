@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b4f6c">
+  <meta name="description" content="釣れた場所と釣果を地図に記録・共有。潮汐、空撮映像、仕掛けとキャンプ飯の交流。">
+  <title>潮よみ釣りキャンプ帳</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎣</text></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#view">本文へ移動</a>
+
+  <!-- ===== 認証画面 ===== -->
+  <section id="auth-screen" class="auth" hidden>
+    <div class="auth-card">
+      <h1 class="brand"><span aria-hidden="true">🎣</span> 潮よみ<br>釣りキャンプ帳</h1>
+      <p class="tagline">ポイントと釣果を記録。<br>仕掛けの知恵とキャンプ飯を交換しよう。</p>
+
+      <!-- ログイン -->
+      <form id="form-login" class="auth-panel" data-panel="login" autocomplete="on">
+        <h2>ログイン</h2>
+        <label>メールアドレス<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
+        <label>パスワード
+          <span class="pw-wrap"><input type="password" name="password" required autocomplete="current-password"><button type="button" class="pw-eye" aria-label="パスワードを表示">👁</button></span>
+        </label>
+        <button class="btn primary block" type="submit">ログイン</button>
+        <div class="auth-links">
+          <button type="button" class="link" data-go="register">はじめての方（新規登録）</button>
+          <button type="button" class="link" data-go="forgot">パスワードを忘れたとき</button>
+        </div>
+      </form>
+
+      <!-- 新規登録 -->
+      <form id="form-register" class="auth-panel" data-panel="register" hidden>
+        <h2>新規登録</h2>
+        <label>ニックネーム<input name="nickname" required maxlength="30" autocomplete="nickname"></label>
+        <label>メールアドレス<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
+        <p class="hint">仮パスワードをこのアドレスにお送りします。</p>
+        <fieldset class="consent">
+          <legend>ご利用にあたって（すべてにチェックしてください）</legend>
+          <div id="consent-list"></div>
+          <button type="button" class="btn small ghost" id="btn-check-all">すべて読んでチェックする</button>
+        </fieldset>
+        <button class="btn primary block" type="submit" id="btn-register" disabled>同意して登録する</button>
+        <div class="auth-links"><button type="button" class="link" data-go="login">ログインに戻る</button></div>
+      </form>
+
+      <!-- パスワード再発行 -->
+      <form id="form-forgot" class="auth-panel" data-panel="forgot" hidden>
+        <h2>パスワード再発行</h2>
+        <p class="hint">登録したメールアドレスに、新しい仮パスワードをお送りします。</p>
+        <label>メールアドレス<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
+        <button class="btn primary block" type="submit">仮パスワードを送る</button>
+        <div class="auth-links"><button type="button" class="link" data-go="login">ログインに戻る</button></div>
+      </form>
+
+      <!-- パスワード変更 -->
+      <form id="form-change" class="auth-panel" data-panel="change" hidden>
+        <h2>パスワードの変更</h2>
+        <p class="hint" id="change-hint">はじめてのログインです。新しいパスワードを決めてください。</p>
+        <label>現在のパスワード（仮パスワード）
+          <span class="pw-wrap"><input type="password" name="oldPassword" required autocomplete="current-password"><button type="button" class="pw-eye" aria-label="パスワードを表示">👁</button></span>
+        </label>
+        <label>新しいパスワード（8文字以上・英字と数字）
+          <span class="pw-wrap"><input type="password" name="newPassword" required minlength="8" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="パスワードを表示">👁</button></span>
+        </label>
+        <label>新しいパスワード（確認）
+          <span class="pw-wrap"><input type="password" name="newPassword2" required minlength="8" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="パスワードを表示">👁</button></span>
+        </label>
+        <button class="btn primary block" type="submit">変更する</button>
+        <div class="auth-links"><button type="button" class="link" id="btn-change-cancel" hidden>あとで（閉じる）</button></div>
+      </form>
+
+      <p class="version">バージョン <span class="app-version"></span></p>
+    </div>
+  </section>
+
+  <!-- ===== アプリ本体 ===== -->
+  <div id="app-screen" hidden>
+    <header class="topbar">
+      <a href="#/map" class="topbar-brand"><span aria-hidden="true">🎣</span> 潮よみ釣りキャンプ帳</a>
+      <button class="icon-btn" id="btn-menu" aria-label="メニュー" aria-expanded="false">☰</button>
+    </header>
+
+    <nav id="side-menu" class="side-menu" hidden>
+      <div class="side-user">👤 <span id="me-name"></span> さん</div>
+      <a href="#/map">🗺 ポイントマップ</a>
+      <a href="#/catches">🐟 釣果記録</a>
+      <a href="#/tackle">🪝 仕掛け知識</a>
+      <a href="#/recipes">🍳 キャンプ飯レシピ</a>
+      <a href="#/exchange">🤝 交換・交流</a>
+      <a href="#/analysis">📊 傾向分析</a>
+      <a href="#/manage">🔒 公開管理・グループ</a>
+      <a href="#/settings">⚙️ 設定（AI・読み上げ）</a>
+      <a href="#/help">📖 使い方</a>
+      <button class="link danger" id="btn-pwchange">パスワード変更</button>
+      <button class="link danger" id="btn-logout">ログアウト</button>
+    </nav>
+
+    <main id="view" tabindex="-1"></main>
+
+    <nav class="bottom-nav" aria-label="主なメニュー">
+      <a href="#/map" data-nav="map"><span>🗺</span>地図</a>
+      <a href="#/catches" data-nav="catches"><span>🐟</span>釣果</a>
+      <a href="#/exchange" data-nav="exchange"><span>🤝</span>交流</a>
+      <a href="#/analysis" data-nav="analysis"><span>📊</span>分析</a>
+      <a href="#/help" data-nav="help"><span>📖</span>使い方</a>
+    </nav>
+
+    <footer class="footer">
+      <span>潮よみ釣りキャンプ帳</span> <span class="app-version"></span>
+      <span class="footer-note">AIのコメントは参考情報です。安全第一で楽しみましょう。</span>
+    </footer>
+  </div>
+
+  <!-- モーダル -->
+  <div id="modal" class="modal" hidden role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <button class="modal-close" aria-label="閉じる">✕</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="loading" class="loading" hidden><div class="spinner"></div><p id="loading-text">読み込み中…</p></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/tide.js"></script>
+  <script src="js/earth.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/posts.js"></script>
+  <script src="js/exchange.js"></script>
+  <script src="js/analysis.js"></script>
+  <script src="js/manage.js"></script>
+  <script src="js/help.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
