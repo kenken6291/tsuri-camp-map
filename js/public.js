@@ -85,7 +85,7 @@
         <h2>${ICON[type]} ${esc(titleOf(type, it))}</h2>
         <p class="meta">${esc(App.TYPE_LABEL[type])}・${esc(it.ownerNickname)}・${App.fmtDate(it.updatedAt)} ${App.visBadge(it.visibility)}</p>
         ${detail}
-        ${it.source ? `<p class="source-note">📰 出典・参考：${esc(it.source)}</p>` : ''}
+        ${it.source ? `<p class="source-note">📰 出典・参考：<br>${App.sourceHtml(it.source)}</p>` : ''}
         <p class="meta">👍 ${it.likeCount}</p>
       </article>
       <section class="card"><h3>💬 コメント（${data.comments.length}）</h3>

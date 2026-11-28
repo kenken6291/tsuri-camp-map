@@ -156,7 +156,7 @@
       <p class="meta">${esc(p.type)}・登録：${esc(p.ownerNickname)}・${App.fmtDate(p.updatedAt)} ${App.visBadge(p.visibility)}</p>
       ${p.isMine ? `<p class="hint">位置の公開：${PREC_LABEL[p.precision] || ''}</p>` : (p.locationBlurred ? '<p class="notice">位置は約1kmぼかして表示しています。</p>' : '')}
       ${p.memo ? `<div class="card">${App.nl2br(p.memo)}</div>` : ''}
-      ${p.source ? `<p class="source-note">📰 出典・参考：${/^https?:\/\//.test(p.source) ? `<a href="${esc(p.source)}" target="_blank" rel="noopener">${esc(p.source)}</a>` : esc(p.source)}</p>` : ''}
+      ${p.source ? `<p class="source-note">📰 出典・参考：<br>${App.sourceHtml(p.source)}</p>` : ''}
       <div class="tts-bar" id="pd-tts"></div>
       <section class="card" id="pd-video"></section>
       <section class="card" id="pd-tide"></section>

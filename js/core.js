@@ -15,6 +15,34 @@
   App.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   App.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   App.nl2br = (s) => App.esc(s).replace(/\n/g, '<br>');
+  /* 出典・参考の表示用HTML：文字列中のURLを1件ずつリンク化（「／」・空白・改行・読点などで区切られた複数URLに対応） */
+  App.sourceHtml = (src) => {
+    const s = String(src == null ? '' : src).trim();
+    if (!s) return '';
+    const urlRe = /https?:\/\/[^\s／<>"'「」、，,]+/g;
+    const parts = [];
+    let last = 0, m;
+    while ((m = urlRe.exec(s)) !== null) {
+      let url = m[0];
+      // 末尾の句読点・閉じ括弧はURLに含めない
+      const trail = url.match(/[.。)）\]】』」]+$/);
+      if (trail) url = url.slice(0, -trail[0].length);
+      const before = s.slice(last, m.index);
+      if (before) parts.push({ t: 'text', v: before });
+      parts.push({ t: 'url', v: url });
+      last = m.index + url.length;
+      urlRe.lastIndex = last;
+    }
+    if (last < s.length) parts.push({ t: 'text', v: s.slice(last) });
+    const urls = parts.filter(p => p.t === 'url');
+    if (!urls.length) return App.esc(s);
+    // 区切り記号だけのテキストは捨て、URLごとに1行で表示
+    return parts.map(p => {
+      if (p.t === 'url') return `<a href="${App.esc(p.v)}" target="_blank" rel="noopener noreferrer">${App.esc(p.v)}</a>`;
+      const t = p.v.replace(/^[\s／\/、，,|｜]+|[\s／\/、，,|｜]+$/g, '');
+      return t ? `<span>${App.esc(t)}</span>` : '';
+    }).filter(Boolean).join('<br>');
+  };
   App.fmtDate = (iso, withTime) => {
     if (!iso) return '';
     const d = new Date(iso);

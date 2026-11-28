@@ -233,7 +233,7 @@
       ${it[d.image] ? `<img class="card-thumb" style="max-height:420px;object-fit:contain" data-file="${esc(it[d.image])}" alt="${esc(d.titleOf(it))}">` : ''}
       <dl class="kv">${d.detail.filter(([k]) => it[k] !== '' && it[k] != null).map(([k, l]) => `<dt>${l}</dt><dd>${esc(val(k))}</dd>`).join('')}</dl>
       ${type === 'catch' && it.aiFish ? `<p class="hint">🤖 AI推定：${esc(it.aiFish)}（推定）</p>` : ''}
-      ${it.source ? `<p class="source-note">📰 出典・参考：${/^https?:\/\//.test(it.source) ? `<a href="${esc(it.source)}" target="_blank" rel="noopener">${esc(it.source)}</a>` : esc(it.source)}</p>` : ''}
+      ${it.source ? `<p class="source-note">📰 出典・参考：<br>${App.sourceHtml(it.source)}</p>` : ''}
       ${type === 'catch' && it.pointId ? `<button class="btn small" id="pd-point">📍 ポイントを見る</button>` : ''}
       <div class="tts-bar" id="pd-tts"></div>
       <div id="pd-ai">${it.aiSummary ? App.aiBox(it.aiSummary, 'AIの初心者向け要約・用語解説（参考情報）') : ''}</div>

@@ -94,7 +94,7 @@ ${esc(chk.summary || '')}${(chk.issues || []).length ? '\n' + chk.issues.map(i =
         <div class="card">
           <h3>読み取り結果：${esc(TARGETS[type])} <span class="muted small">（確からしさ：${esc(d.confidence || '—')}）</span></h3>
           <dl class="kv">${rows.map(k => `<dt>${esc(label[k] || k)}</dt><dd>${esc(f[k])}</dd>`).join('') || '<dd>読み取れた項目がありません</dd>'}</dl>
-          ${res.source ? `<p class="source-note">📰 出典：${esc(res.source)}</p>` : ''}
+          ${res.source ? `<p class="source-note">📰 出典：<br>${App.sourceHtml(res.source)}</p>` : ''}
           <label>登録先を変える<select id="im-type">${['catch', 'tackle', 'recipe', 'point'].map(k => `<option value="${k}" ${k === type ? 'selected' : ''}>${TARGETS[k]}</option>`).join('')}</select></label>
           <button class="btn primary block" id="im-open" ${chk.level === 'ng' ? '' : ''}>✏️ 内容を確認して登録フォームへ</button>
           ${chk.level === 'ng' ? '<p class="hint">⛔ 問題があると判定されました。内容を直してから登録してください。</p>' : ''}
